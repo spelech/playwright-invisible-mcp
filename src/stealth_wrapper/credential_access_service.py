@@ -19,6 +19,7 @@ DEFAULT_AAC_TIMEOUT_S = 120
 MAX_AAC_TIMEOUT_S = 300
 MIN_AAC_TIMEOUT_S = 10
 
+_ANSI_ESCAPE_RE = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]")
 _REMOTE_SESSION_RE = re.compile(r"^\s*-\s+([0-9a-fA-F]{8,64})\b")
 
 DETECT_LOGIN_FIELDS_JS = """() => {
@@ -111,11 +112,16 @@ def extract_bare_domain(url: str) -> str:
     return host
 
 
+def _strip_ansi(text: str) -> str:
+    """Strip ANSI/VT CSI escape sequences emitted by colored CLI output."""
+    return _ANSI_ESCAPE_RE.sub("", text or "")
+
+
 def parse_remote_sessions(connections_output: str) -> list[str]:
     """Parse cached remote-client session fingerprints from `aac connections list` output."""
     sessions: list[str] = []
     in_remote_section = False
-    for line in (connections_output or "").splitlines():
+    for line in _strip_ansi(connections_output).splitlines():
         if "Remote Client" in line:
             in_remote_section = True
             continue
@@ -352,7 +358,7 @@ class CredentialAccessService:
                 return None, "not_found", "No credential object returned by `aac`."
             return cred, "ok", "Credential approved and received."
 
-        stderr_lower = (stderr or "").lower()
+        stderr_lower = _strip_ansi(stderr).lower()
         if rc == 2:
             return None, "connection_failed", "Could not reach Agent Access relay or host listener."
         if rc == 3:

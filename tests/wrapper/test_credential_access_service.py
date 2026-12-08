@@ -318,3 +318,64 @@ async def test_credential_access_error_paths_and_zero_secret_traces(
         upstream_server.work._open.clear()
         upstream_server.work._launched.clear()
         runtime.restore()
+
+
+@pytest.mark.requirement(
+    "MCP-12",
+    "CredentialAccessService strips ANSI escape codes from aac connections list and reuses cached sessions without bootstrap fallback",
+)
+async def test_parse_remote_sessions_and_fetch_strip_ansi_escape_sequences(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    session_id = "cecdf2372fb5892c0a1e1cd9357c2cd9f7528f4da09a32b35e18119c11e3c64b"
+    user_client_session = "e532bef8745b941a2da0879a43b5e3523307cfbf532c48d7886484d848f6a271"
+    ansi_connections_output = (
+        "\x1b[1m── Remote Client (ap-cli connect) ──\x1b[0m\n"
+        "  \x1b[38;5;7mYour identity\x1b[39m: \x1b[38;5;14m6d0bc7f0c10700ee10b85d90513c81fbfd52bd85515883c4ede8bd5e1045f89a\x1b[39m\n"
+        "  \x1b[38;5;7mConnections\x1b[39m: (1 peer)\n"
+        f"    \x1b[38;5;7m-\x1b[39m \x1b[38;5;14m{session_id}\x1b[39m\n"
+        "      \x1b[38;5;7mPaired:\x1b[39m just now  \x1b[38;5;7m|\x1b[39m  \x1b[38;5;7mLast used:\x1b[39m just now\n\n"
+        "\x1b[1m── User Client (ap-cli listen) ──\x1b[0m\n"
+        f"    \x1b[38;5;7m-\x1b[39m \x1b[38;5;14m{user_client_session}\x1b[39m\n"
+    )
+    assert parse_remote_sessions(ansi_connections_output) == [session_id]
+
+    fake_bin = _make_fake_aac_bin(tmp_path)
+    recorded_calls: list[tuple[list[str], bool]] = []
+
+    async def ansi_runner(
+        cmd: list[str],
+        env: dict[str, str],
+        timeout_s: float,
+    ) -> tuple[int, str, str]:
+        del timeout_s
+        recorded_calls.append((cmd, "AAC_TOKEN" in env))
+        if cmd[1:3] == ["connections", "list"]:
+            return 0, ansi_connections_output, ""
+        return 1, "", "\x1b[31mRequest denied by user\x1b[0m"
+
+    actions_double = _RecordingActions()
+    service = CredentialAccessService(
+        actions_module=actions_double,
+        enabled=True,
+        aac_bin=str(fake_bin),
+        aac_home=tmp_path / "aac",
+        bootstrap_token="psk-bootstrap-secret",
+        command_runner=ansi_runner,
+    )
+    monkeypatch.delenv("AAC_TOKEN", raising=False)
+
+    status = json.loads(await service.check_status())
+    assert status["paired"] is True
+    assert status["sessions"] == [session_id]
+
+    cred, status_code, _msg = await service.fetch_credential(domain="example.com")
+    assert cred is None
+    assert status_code == "denied"
+
+    fetch_cmd, used_bootstrap = recorded_calls[-1]
+    assert used_bootstrap is False
+    assert "--session" in fetch_cmd
+    assert fetch_cmd[fetch_cmd.index("--session") + 1] == session_id
+

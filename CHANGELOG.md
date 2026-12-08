@@ -5,6 +5,19 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.76.0](https://github.com/spelech/playwright-invisible-mcp/compare/v0.75.0...v0.76.0) (2026-12-08)
+
+
+### Features
+
+* **aac:** add Vaultwarden Agent Access login pathway and built-in MCP prompts ([#5](https://github.com/spelech/playwright-invisible-mcp/issues/5)) ([53a7e93](https://github.com/spelech/playwright-invisible-mcp/commit/53a7e93ef8b1a439c97de09adff600bc95fff9f3))
+
+
+### Bug Fixes
+
+* **aac:** strip ANSI escape sequences when parsing cached sessions ([b44052e](https://github.com/spelech/playwright-invisible-mcp/commit/b44052e5f3ef2e2458a6e4c75248aab7bf4aa21c))
+* **aac:** strip ANSI escape sequences when parsing cached sessions ([c9f95c3](https://github.com/spelech/playwright-invisible-mcp/commit/c9f95c3828e70f7fb97aed970d876a946f25f7d4))
+
 ## [0.75.0](https://github.com/spelech/playwright-invisible-mcp/compare/v0.74.0...v0.75.0) (2026-11-17)
 
 

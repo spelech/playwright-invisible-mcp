@@ -57,9 +57,24 @@ class SessionForkService:
         self._orig_listing: Optional[Callable[[], Awaitable[dict[str, Any]]]] = None
         self._installed = False
 
-    def tab_scope(self, tab_id: Optional[int]) -> AbstractContextManager[None]:
-        """Temporarily route `session.page()` in the current async task to `tab_id`."""
-        return self._tabs.tab_scope(tab_id)
+    def tab_scope(
+        self, tab_id: Optional[int], caller_id: Optional[str] = None
+    ) -> AbstractContextManager[None]:
+        """Temporarily route `session.page()` in the current async task to `tab_id` or `caller_id`."""
+        return self._tabs.tab_scope(tab_id, caller_id=caller_id)
+
+    async def claim_tab(
+        self,
+        session: Any,
+        caller_id: str,
+        *,
+        url: Optional[str] = None,
+        session_id: str = DEFAULT_BROWSER_ID,
+    ) -> str:
+        """Idempotently claim an isolated tab in `session` for `caller_id`."""
+        return await self._tabs.claim_tab(
+            session, caller_id, url=url, session_id=session_id
+        )
 
     async def new_tab(
         self,
@@ -85,10 +100,13 @@ class SessionForkService:
         self,
         session: Any,
         tab_id: Optional[int] = None,
+        caller_id: Optional[str] = None,
         session_id: str = DEFAULT_BROWSER_ID,
     ) -> str:
-        """Close `tab_id` (or the active tab) without closing the browser context."""
-        return await self._tabs.close_tab(session, tab_id=tab_id, session_id=session_id)
+        """Close `tab_id`, `caller_id`'s claimed tab, or the active tab."""
+        return await self._tabs.close_tab(
+            session, tab_id=tab_id, caller_id=caller_id, session_id=session_id
+        )
 
     def _next_fork_id(self) -> str:
         while True:

@@ -15,6 +15,7 @@ from stealth_wrapper.models import (
     ForkDiscardResponse,
     ForkPromoteResponse,
     TabActionResponse,
+    TabClaimResponse,
     TabListResponse,
 )
 from stealth_wrapper.profile_lifecycle_guard import ProfileLifecycleGuard
@@ -250,3 +251,83 @@ async def test_lifecycle_guard_skips_auto_open_for_unknown_forks(tmp_path: Path)
         )
     assert "fork-ghost" not in fake_work._open
     assert fake_work.open_call_count == 0
+
+
+@pytest.mark.requirement(
+    "MCP-13", "Caller-identified tab claiming is idempotent, isolated, and cleans up on close"
+)
+async def test_claim_tab_idempotent_routing_and_cleanup(tmp_path: Path) -> None:
+    profile_dir = tmp_path / "profile"
+    profile_dir.mkdir()
+    fake_work = FakeWorkRuntime(str(profile_dir))
+    service = SessionForkService(fake_work, actions_module=_FakeActionsForTabs)
+    service.install()
+
+    try:
+        await fake_work.open("main")
+        main_session = fake_work._open["main"]
+        main_session.page().url = "https://www.mcmaster.com/base"
+
+        claim_a = TabClaimResponse.model_validate_json(
+            await service.claim_tab(
+                main_session, "agent-alpha", url="https://www.mcmaster.com/alpha"
+            )
+        )
+        assert claim_a.status == "claimed"
+        assert claim_a.callerId == "agent-alpha"
+        assert claim_a.tabId == 1
+        assert claim_a.activeTabId == 0
+        assert main_session.page().url == "https://www.mcmaster.com/base"
+
+        claim_b = TabClaimResponse.model_validate_json(
+            await service.claim_tab(
+                main_session, "agent-beta", url="https://www.mcmaster.com/beta"
+            )
+        )
+        assert claim_b.status == "claimed"
+        assert claim_b.tabId == 2
+
+        reclaim_a = TabClaimResponse.model_validate_json(
+            await service.claim_tab(
+                main_session, "agent-alpha", url="https://www.mcmaster.com/ignored"
+            )
+        )
+        assert reclaim_a.status == "existing"
+        assert reclaim_a.tabId == claim_a.tabId
+        assert reclaim_a.url == "https://www.mcmaster.com/alpha"
+
+        async def _read_caller(cid: str) -> str:
+            with service.tab_scope(None, caller_id=cid):
+                await asyncio.sleep(0)
+                return str(main_session.page().url)
+
+        url_a, url_b = await asyncio.gather(
+            _read_caller("agent-alpha"), _read_caller("agent-beta")
+        )
+        assert url_a == "https://www.mcmaster.com/alpha"
+        assert url_b == "https://www.mcmaster.com/beta"
+
+        listed = TabListResponse.model_validate_json(await service.list_tabs(main_session))
+        owners = {t.tabId: t.callerId for t in listed.tabs}
+        assert owners == {0: None, 1: "agent-alpha", 2: "agent-beta"}
+
+        with pytest.raises(RuntimeError, match="has no open claimed tab"):
+            with service.tab_scope(None, caller_id="agent-unknown"):
+                main_session.page()
+
+        closed_a = TabActionResponse.model_validate_json(
+            await service.close_tab(main_session, caller_id="agent-alpha")
+        )
+        assert closed_a.status == "closed"
+        assert closed_a.tabId == 1
+        assert closed_a.tabCount == 2
+
+        with pytest.raises(ValueError, match="has no claimed tab"):
+            await service.close_tab(main_session, caller_id="agent-alpha")
+
+        with pytest.raises(ValueError, match="non-empty"):
+            await service.claim_tab(main_session, "   ")
+        with pytest.raises(ValueError, match="invalid `caller_id`"):
+            await service.claim_tab(main_session, "bad caller!")
+    finally:
+        service.restore()

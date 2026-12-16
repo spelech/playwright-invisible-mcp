@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 from pathlib import Path
 
@@ -63,6 +64,7 @@ async def test_server_wrapper_tool_registration_and_dispatch(
             "browser_wait",
             "browser_get_cookies",
             "browser_download_url",
+            "browser_claim_tab",
             "browser_new_tab",
             "browser_list_tabs",
             "browser_select_tab",
@@ -196,6 +198,93 @@ async def test_server_wrapper_tool_registration_and_dispatch(
                 assert body["status"] == "healthy"
                 assert body["service"] == "invisible-playwright-mcp"
     finally:
+        upstream_server.work._open.clear()
+        upstream_server.work._launched.clear()
+        runtime.restore()
+
+
+@pytest.mark.requirement(
+    "MCP-13", "browser_claim_tab auto-opens main once on cold start and routes caller_id across tools"
+)
+async def test_server_wrapper_caller_claim_tab_cold_start_and_routing(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("STEALTHFOX_PROFILE_DIR", str(tmp_path / "profile"))
+    monkeypatch.setenv("STEALTHFOX_DOWNLOADS_DIR", str(tmp_path / "downloads"))
+    monkeypatch.setenv("STEALTHFOX_TRACE_FILE", str(tmp_path / "traces" / "tool_calls.jsonl"))
+
+    from invisible_playwright_mcp.mcp import actions as _actions
+    from invisible_playwright_mcp.mcp import server as upstream_server
+
+    runtime = build_wrapper_runtime(start_engine=False)
+    orig_factory = upstream_server.work._factory
+    open_calls = 0
+
+    async def _fake_open(
+        role: str = "main",
+        *,
+        seed: int | None = None,
+        proxy: str | None = None,
+        profile: str | None = None,
+    ) -> str:
+        nonlocal open_calls
+        del seed, proxy, profile
+        open_calls += 1
+        await asyncio.sleep(0.01)
+        sess = FakeStealthSession()
+        upstream_server.work._open[role] = sess
+        upstream_server.work._launched[role] = {
+            "seed": 1001878902,
+            "proxy": None,
+            "profile_dir": str((tmp_path / "profile").resolve()),
+        }
+        return f"opened {role}"
+
+    async def _fake_nav(
+        session: FakeStealthSession, url: str, wait_until: str = "domcontentloaded"
+    ) -> str:
+        del wait_until
+        page = session.page()
+        page.url = url
+        page.body_text = f"BODY:{url}"
+        return f"navigated {url}"
+
+    monkeypatch.setattr(runtime.lifecycle_guard, "_orig_open", _fake_open)
+    monkeypatch.setattr(_actions, "navigate", _fake_nav)
+    monkeypatch.setattr(_actions, "read_text", _fake_read_text)
+    try:
+        upstream_server.work._open.clear()
+        upstream_server.work._launched.clear()
+
+        claim_1, claim_2 = await asyncio.gather(
+            runtime.tools["browser_claim_tab"](caller_id="worker-1"),
+            runtime.tools["browser_claim_tab"](caller_id="worker-2"),
+        )
+        c1 = json.loads(claim_1)
+        c2 = json.loads(claim_2)
+        assert open_calls == 1
+        assert c1["status"] == "claimed"
+        assert c2["status"] == "claimed"
+        assert c1["tabId"] != c2["tabId"]
+
+        await runtime.tools["browser_navigate"](
+            url="https://example.com/one", caller_id="worker-1"
+        )
+        await runtime.tools["browser_navigate"](
+            url="https://example.com/two", caller_id="worker-2"
+        )
+
+        text_1 = await runtime.tools["browser_read_text"](caller_id="worker-1")
+        text_2 = await runtime.tools["browser_read_text"](caller_id="worker-2")
+        assert "BODY:https://example.com/one" in text_1
+        assert "BODY:https://example.com/two" in text_2
+
+        closed = json.loads(await runtime.tools["browser_close_tab"](caller_id="worker-1"))
+        assert closed["status"] == "closed"
+        assert closed["tabId"] == c1["tabId"]
+    finally:
+        upstream_server.work._factory = orig_factory
         upstream_server.work._open.clear()
         upstream_server.work._launched.clear()
         runtime.restore()

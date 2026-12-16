@@ -38,6 +38,7 @@ Requirement identifiers use `<CATEGORY>-<NN>` format (`GUARD`, `MCP`, `SEC`, `TR
 | **`MCP-10`** | `MCP` | `PositiveFeature` | **Tool Call Tracing & Streamlining Analytics** | [`test_tool_trace_recorder.py::test_tool_trace_recorder_patterns_streamlining_and_endpoints`](tests/wrapper/test_tool_trace_recorder.py) |
 | **`MCP-11`** | `MCP` | `PositiveFeature` | **Agent-Accessible MCP Prompts, Resources & Instructions** | [`test_credential_access_service.py::test_wrapper_registers_mcp_prompts_resources_and_instructions`](tests/wrapper/test_credential_access_service.py) |
 | **`MCP-12`** | `MCP` | `PositiveFeature` | **Human-Gated Vaultwarden (`aac`) Login Injection** | [`test_credential_access_service.py::test_credential_access_injects_secrets_without_leaking_to_llm`](tests/wrapper/test_credential_access_service.py) |
+| **`MCP-13`** | `MCP` | `PositiveFeature` | **Caller-Identified Tab Claiming & Concurrent Routing** | [`test_tab_and_fork_services.py::test_claim_tab_idempotent_routing_and_cleanup`](tests/wrapper/test_tab_and_fork_services.py) |
 | **`SEC-01`** | `SEC` | `FailClosedGuardrail` | **Read-Only JavaScript Evaluation Guardrail** | [`test_browser_action_service.py::test_evaluate_enforces_stealth_guardrails_and_runs_expressions`](tests/wrapper/test_browser_action_service.py) |
 | **`SEC-02`** | `SEC` | `FailClosedGuardrail` | **Reject Auto-Launch for Unknown Fork IDs** | [`test_tab_and_fork_services.py::test_lifecycle_guard_skips_auto_open_for_unknown_forks`](tests/wrapper/test_tab_and_fork_services.py) |
 | **`SEC-03`** | `SEC` | `FailClosedGuardrail` | **Zero-Secret-Leakage Credential Error & Trace Isolation** | [`test_credential_access_service.py::test_credential_access_error_paths_and_zero_secret_traces`](tests/wrapper/test_credential_access_service.py) |
@@ -62,9 +63,9 @@ Requirement identifiers use `<CATEGORY>-<NN>` format (`GUARD`, `MCP`, `SEC`, `TR
 - **Category**: `TRANS` (`PositiveFeature`)
 - **Description**: Map `networkidle` to `load` and wait within configured millisecond bounds until resource timelines and DOM fingerprints stabilize on navigations and URL-changing clicks.
 
-### `MCP-01` through `MCP-10`: Enhanced FastMCP Surface, Isolation & Telemetry
+### `MCP-01` through `MCP-13`: Enhanced FastMCP Surface, Isolation & Telemetry
 - **Category**: `MCP` (`PositiveFeature`)
-- **Description**: Expose scoped snapshots, directional scrolling, bounded waits, `HttpOnly` cookie inspection, native/authenticated downloads, clipboard paste, paginated reads, pinned multi-tab routing, isolated context forks, per-call JSONL telemetry with n-gram streamlining recommendations (`browser_trace_summary` + `/traces`), and FastMCP/ASGI `/healthz` + `/health` endpoints.
+- **Description**: Expose scoped snapshots, directional scrolling, bounded waits, `HttpOnly` cookie inspection, native/authenticated downloads, clipboard paste, paginated reads, pinned multi-tab routing, caller-identified tab claiming (`browser_claim_tab` + `caller_id` routing with cold-start `main` auto-open), isolated context forks, per-call JSONL telemetry with n-gram streamlining recommendations (`browser_trace_summary` + `/traces`), and FastMCP/ASGI `/healthz` + `/health` endpoints.
 
 ### `SEC-01` & `SEC-02`: Stealth Evaluation & Fork Guardrails
 - **Category**: `SEC` (`FailClosedGuardrail`)

@@ -153,7 +153,10 @@ dependencies = [
     # colours read back exact, and only real variation is perturbed per seed.
     # The tools of this package drive pages that can probe the canvas, so the
     # floor rises to the first wrapper sealed to firefox-51.
-    "invisible-playwright>=0.41.0",
+    # And to 0.63.1, through invisible-core 73.87.0 and firefox-73: keeps HTTP
+    # caching active on routed contexts without injecting forced-reload
+    # Pragma/Cache-Control no-cache headers.
+    "invisible-playwright>=0.63.1",
     # HTML parsing for browser_read_html. Chosen over lxml by measurement: on
     # six real pages both found byte-identical sets of interactive elements,
     # so correctness did not separate them, and selectolax then parsed 3-5x

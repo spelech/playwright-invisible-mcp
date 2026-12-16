@@ -77,6 +77,20 @@ class TabInfo(BaseModel):
     active: bool
     url: str = ""
     title: str = ""
+    callerId: Optional[str] = None
+
+
+class TabClaimResponse(BaseModel):
+    """Structured response payload for `browser_claim_tab`."""
+
+    status: str
+    callerId: str
+    sessionId: str
+    tabId: int
+    activeTabId: Optional[int] = None
+    url: str = ""
+    title: str = ""
+    tabCount: int = 0
 
 
 class TabListResponse(BaseModel):

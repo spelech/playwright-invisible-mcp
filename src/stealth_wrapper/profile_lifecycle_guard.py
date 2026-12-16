@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import os
 import socket
 from pathlib import Path
@@ -22,6 +23,7 @@ class ProfileLifecycleGuard:
     ) -> None:
         self._work = work_instance
         self._default_profile_dir = default_profile_dir
+        self._open_guard_lock = asyncio.Lock()
         self._orig_profile_holder: Callable[[Any], Optional[str]] = work_mod.profile_holder
         self._orig_open = work_instance.open
         self._orig_acting = work_instance.acting
@@ -114,9 +116,10 @@ class ProfileLifecycleGuard:
         at = role or DEFAULT_BROWSER_ID
         if at not in (DEFAULT_BROWSER_ID, "support"):
             return
-        session = self._work._open.get(at)
-        if session is None or not session.is_usable():
-            await self.idempotent_open(at)
+        async with self._open_guard_lock:
+            session = self._work._open.get(at)
+            if session is None or not session.is_usable():
+                await self.idempotent_open(at)
 
     async def auto_acting(
         self, fn: Callable[..., Any], *args: Any, role: Optional[str] = None, **kwargs: Any
